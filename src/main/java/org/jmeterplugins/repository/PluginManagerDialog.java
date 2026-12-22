@@ -4,7 +4,6 @@ import org.apache.jmeter.gui.GuiPackage;
 import org.apache.jmeter.gui.action.ActionNames;
 import org.apache.jmeter.gui.action.ActionRouter;
 import org.apache.jmeter.gui.util.EscapeDialog;
-import org.apache.jorphan.gui.ComponentUtil;
 import org.jmeterplugins.repository.exception.DownloadException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,19 +42,20 @@ public class PluginManagerDialog extends EscapeDialog implements ActionListener,
     private final JScrollPane failureScrollPane = new JScrollPane(failureLabel);
     private final ChangeListener cbNotifier;
     private final ChangeListener cbUpgradeNotifier;
+    private boolean adjustingBounds;
 
     public PluginManagerDialog(PluginManager aManager) {
-        super((JFrame) null, "JMeter Plugins Manager", true);
+        super(getOwnerFrame(), "JMeter Plugins Manager", true);
         setLayout(new BorderLayout());
         addComponentListener(this);
+        addPropertyChangeListener("graphicsConfiguration", evt -> handleGraphicsConfigurationChange());
         manager = aManager;
-        Dimension size = new Dimension(1024, 768);
-        setSize(size);
-        setPreferredSize(size);
         setIconImage(PluginIcon.getPluginFrameIcon(manager.hasAnyUpdates(), this));
-        ComponentUtil.centerComponentInWindow(this);
+        applyResponsiveBounds();
 
         failureLabel.setContentType("text/html");
+        failureLabel.setMinimumSize(new Dimension(0, 0));
+        failureScrollPane.setMinimumSize(new Dimension(0, 0));
         failureLabel.addHyperlinkListener(this);
 
         final GenericCallback<Object> statusRefresh = new GenericCallback<Object>() {
@@ -107,11 +107,75 @@ public class PluginManagerDialog extends EscapeDialog implements ActionListener,
 
         topAndDown.setResizeWeight(.75);
         topAndDown.setDividerSize(5);
+        topAndDown.setMinimumSize(new Dimension(0, 0));
         topAndDown.setTopComponent(getTabsPanel());
 
-        topAndDown.setBottomComponent(getBottomPanel());
+        topAndDown.setBottomComponent(getReviewChangesPanel());
         add(topAndDown, BorderLayout.CENTER);
+        add(getButtonPanel(), BorderLayout.SOUTH);
         statusRefresh.notify(this); // to reflect upgrades
+    }
+
+    private static Frame getOwnerFrame() {
+        GuiPackage guiPackage = GuiPackage.getInstance();
+        return guiPackage != null ? guiPackage.getMainFrame() : null;
+    }
+
+    private void applyResponsiveBounds() {
+        GraphicsConfiguration gc = DialogBoundsHelper.resolveOwnerOrWindowGraphicsConfiguration(this);
+        Rectangle usableBounds = DialogBoundsHelper.getUsableScreenBounds(gc);
+        Rectangle targetBounds = DialogBoundsHelper.computeResponsiveBounds(usableBounds);
+        adjustingBounds = true;
+        try {
+            setPreferredSize(targetBounds.getSize());
+            setBounds(targetBounds);
+            validate();
+        } finally {
+            adjustingBounds = false;
+        }
+    }
+
+    private void clampToMonitor(GraphicsConfiguration gc) {
+        if (adjustingBounds) {
+            return;
+        }
+        Rectangle usableBounds = DialogBoundsHelper.getUsableScreenBounds(gc);
+        Rectangle currentBounds = getBounds();
+        Rectangle clampedBounds = DialogBoundsHelper.clampBoundsToScreen(currentBounds, usableBounds);
+        if (!clampedBounds.equals(currentBounds)) {
+            adjustingBounds = true;
+            try {
+                setBounds(clampedBounds);
+                validate();
+            } finally {
+                adjustingBounds = false;
+            }
+        }
+    }
+
+    private void handleGraphicsConfigurationChange() {
+        if (adjustingBounds || !isShowing()) {
+            return;
+        }
+        SwingUtilities.invokeLater(() -> {
+            if (isShowing()) {
+                clampToMonitor(getGraphicsConfiguration());
+            }
+        });
+    }
+
+    @Override
+    public void pack() {
+        super.pack();
+        clampToMonitor(DialogBoundsHelper.resolveOwnerOrWindowGraphicsConfiguration(this));
+    }
+
+    @Override
+    public void setVisible(boolean visible) {
+        if (visible) {
+            applyResponsiveBounds();
+        }
+        super.setVisible(visible);
     }
 
     private void setPlugins() {
@@ -145,38 +209,40 @@ public class PluginManagerDialog extends EscapeDialog implements ActionListener,
 
     private Component getTabsPanel() {
         JTabbedPane tabbedPane = new JTabbedPane();
+        tabbedPane.setMinimumSize(new Dimension(0, 0));
         tabbedPane.addTab("Installed Plugins", installed);
         tabbedPane.addTab("Available Plugins", available);
         tabbedPane.addTab("Upgrades", upgrades);
         return tabbedPane;
     }
 
-    private JPanel getBottomPanel() {
-        apply.setEnabled(false);
+    private JPanel getReviewChangesPanel() {
         modifs.setEditable(false);
-        statusLabel.setFont(statusLabel.getFont().deriveFont(Font.ITALIC));
+        modifs.setMinimumSize(new Dimension(0, 0));
 
-        JPanel panel = new JPanel(new BorderLayout());
+        JScrollPane modifsScrollPane = new JScrollPane(modifs);
+        modifsScrollPane.setMinimumSize(new Dimension(0, 0));
 
         JPanel modifsPanel = new JPanel(new BorderLayout());
-        modifsPanel.setMaximumSize(new Dimension(Integer.MAX_VALUE, getHeight() / 3));
-        modifsPanel.setPreferredSize(new Dimension(getWidth(), getHeight() / 3));
-        modifsPanel.setBorder(SPACING);
+        modifsPanel.setMinimumSize(new Dimension(0, 0));
+        modifsPanel.setPreferredSize(new Dimension(0, 140));
         modifsPanel.setBorder(BorderFactory.createTitledBorder("Review Changes"));
+        modifsPanel.add(modifsScrollPane, BorderLayout.CENTER);
+        return modifsPanel;
+    }
 
-        modifs.setEditable(false);
-        modifsPanel.add(new JScrollPane(modifs), BorderLayout.CENTER);
-
-        panel.add(modifsPanel, BorderLayout.CENTER);
+    private JPanel getButtonPanel() {
+        apply.setEnabled(false);
+        statusLabel.setFont(statusLabel.getFont().deriveFont(Font.ITALIC));
+        statusLabel.setMinimumSize(new Dimension(0, 0));
 
         JPanel btnPanel = new JPanel(new BorderLayout());
         btnPanel.setBorder(SPACING);
         btnPanel.add(apply, BorderLayout.EAST);
         btnPanel.add(statusLabel, BorderLayout.CENTER);
-        panel.add(btnPanel, BorderLayout.SOUTH);
 
         apply.addActionListener(this);
-        return panel;
+        return btnPanel;
     }
 
     @Override
@@ -246,7 +312,8 @@ public class PluginManagerDialog extends EscapeDialog implements ActionListener,
         loadPlugins();
         topAndDown.setVisible(!manager.allPlugins.isEmpty());
         failureLabel.setVisible(manager.allPlugins.isEmpty());
-        pack();
+        revalidate();
+        repaint();
     }
 
     @Override
