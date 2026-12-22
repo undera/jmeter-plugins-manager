@@ -50,9 +50,11 @@ public class PluginsList extends JPanel implements ListSelectionListener, Hyperl
     public PluginsList(GenericCallback<Object> dialogRefresh) {
         super(new BorderLayout(5, 0));
         this.dialogRefresh = dialogRefresh;
+        setMinimumSize(new Dimension(0, 0));
 
         description.setContentType("text/html");
         description.setEditable(false);
+        description.setMinimumSize(new Dimension(0, 0));
         description.addHyperlinkListener(this);
 
         list.setModel(listModel);
@@ -67,9 +69,13 @@ public class PluginsList extends JPanel implements ListSelectionListener, Hyperl
 
     private Component getPluginsListComponent() {
         initSearchField();
+        searchField.setMinimumSize(new Dimension(0, 0));
+        JScrollPane listScrollPane = new JScrollPane(list);
+        listScrollPane.setMinimumSize(new Dimension(0, 0));
         JPanel topAndDown = new JPanel(new BorderLayout(5, 0));
+        topAndDown.setMinimumSize(new Dimension(0, 0));
         topAndDown.add(searchField, BorderLayout.NORTH);
-        topAndDown.add(new JScrollPane(list));
+        topAndDown.add(listScrollPane, BorderLayout.CENTER);
         return topAndDown;
     }
 
@@ -119,12 +125,18 @@ public class PluginsList extends JPanel implements ListSelectionListener, Hyperl
     }
 
     private JPanel getDetailsPanel() {
+        JScrollPane descriptionScrollPane = new JScrollPane(description);
+        descriptionScrollPane.setMinimumSize(new Dimension(0, 0));
+
         JPanel detailsPanel = new JPanel(new BorderLayout());
-        detailsPanel.add(new JScrollPane(description), BorderLayout.CENTER);
+        detailsPanel.setMinimumSize(new Dimension(0, 0));
+        detailsPanel.add(descriptionScrollPane, BorderLayout.CENTER);
 
         version.setEnabled(false);
+        version.setMinimumSize(new Dimension(0, 0));
 
         JPanel verPanel = new JPanel(new BorderLayout());
+        verPanel.setMinimumSize(new Dimension(0, 0));
         verPanel.add(new JLabel("Version: "), BorderLayout.WEST);
         verPanel.add(version, BorderLayout.CENTER);
         detailsPanel.add(verPanel, BorderLayout.SOUTH);
